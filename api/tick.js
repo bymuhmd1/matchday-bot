@@ -4,7 +4,9 @@ import { getState, saveState } from '../lib/store.js';
 import * as fb from '../lib/football.js';
 import { clubAr } from '../data/clubs.js';
 import { pickFor, formatPick } from '../lib/entertainment.js';
-import { ymd, ymdCompact, localParts, weekKey, fmtKickoff } from '../lib/time.js';
+import { ymd, ymdCompact, localParts, weekKey, fmtKickoff, fmtTime } from '../lib/time.js';
+
+const BIG = ['eng.1', 'esp.1', 'uefa.champions'];
 
 const norm = (s) =>
   String(s || '')
@@ -22,6 +24,52 @@ function safeEqual(a, b) {
   return timingSafeEqual(A, B);
 }
 
+const tn = (n) => esc(clubAr(n));
+const lineFor = (m) => {
+  const h = tn(m.home.name);
+  const a = tn(m.away.name);
+  if (m.state === 'in') return `🔴 <b>${esc(m.clock || m.detail)}</b> · ${h} <b>${m.home.score} - ${m.away.score}</b> ${a}`;
+  if (m.state === 'post') return `✅ ${h} <b>${m.home.score} - ${m.away.score}</b> ${a}`;
+  return `🕒 <b>${fmtTime(m.kickoff)}</b> · ${h} × ${a}`;
+};
+
+function grouped(matches) {
+  const map = new Map();
+  for (const m of matches) {
+    if (!map.has(m.slug)) map.set(m.slug, []);
+    map.get(m.slug).push(m);
+  }
+  const out = [];
+  for (const [slug, list] of map) {
+    out.push(`\n🏆 <b>${esc(fb.leagueAr(slug))}</b>`);
+    for (const m of list) out.push(lineFor(m));
+  }
+  return out.join('\n');
+}
+
+async function todayBoard() {
+  return fb.matchesOn(fb.DEFAULT_SLUGS, ymdCompact());
+}
+
+// 1) أول اليوم: قايمة ماتشات النهاردة + الاقتراح الترفيهي
+async function morning(state, owner, log, now) {
+  const p = localParts(now);
+  const today = ymd(now);
+  if (p.hour < 9 || state.last_morning_day === today) return;
+  const matches = await todayBoard();
+  if (matches.length) {
+    await sendMessage(
+      owner,
+      `☀️ <b>صباح الخير — ماتشات النهاردة</b>\n${grouped(matches)}\n\n<i>${matches.length} ماتش · توقيت القاهرة</i>`
+    );
+    log.morning = matches.length;
+  } else {
+    await sendMessage(owner, '☀️ صباح الخير — مفيش ماتشات النهاردة في الدوريات المتابعة.');
+    log.morning = 0;
+  }
+  state.last_morning_day = today;
+}
+
 async function dailyPick(state, owner, log, now) {
   const p = localParts(now);
   const today = ymd(now);
@@ -33,63 +81,121 @@ async function dailyPick(state, owner, log, now) {
   log.pick = item.id;
 }
 
+// 2-4) تنبيهات الماتشات (مجمّعة عشان الضجيج يقل)
 async function matchAlerts(state, owner, log, now) {
-  const favs = state.favorites || [];
-  if (!favs.length) {
-    log.alerts = 'no-favorites';
-    return;
-  }
-  const slugs = [...new Set(favs.map((f) => f.slug).filter(Boolean))];
-  if (!slugs.length) return;
-  const names = new Set(favs.map((f) => norm(f.name)));
-  let matches = [];
-  try {
-    matches = await fb.matchesOn(slugs, ymdCompact(now));
-  } catch (e) {
+  const matches = await todayBoard().catch((e) => {
     log.alerts = `fetch-failed: ${e.message}`;
-    return;
-  }
-  const mine = matches.filter((m) => names.has(norm(m.home.name)) || names.has(norm(m.away.name)));
-  log.matches = mine.length;
+    return null;
+  });
+  if (!matches) return;
+  log.matches = matches.length;
 
-  for (const m of mine) {
-    const h = esc(clubAr(m.home.name));
-    const a = esc(clubAr(m.away.name));
+  const favs = state.favorites || [];
+  const names = new Set(favs.map((f) => norm(f.name)));
+  const isFav = (m) => names.has(norm(m.home.name)) || names.has(norm(m.away.name));
+  const kickScope = state.scope?.kickoff || 'big';
+  const liveScope = state.scope?.live || 'all';
+  const a = state.alerts || {};
 
-    if (state.alerts.pre && m.state === 'pre' && m.kickoff) {
+  const inKick = (m) => {
+    if (kickScope === 'off' || !a.kickoff) return false;
+    if (isFav(m)) return true;
+    if (kickScope === 'all') return true;
+    if (kickScope === 'big') return BIG.includes(m.slug);
+    return false;
+  };
+  const inLive = (m) => a.goals && (liveScope === 'all' || isFav(m));
+
+  const kickoffs = [];
+  const goals = [];
+  const halves = [];
+
+  for (const m of matches) {
+    const h = tn(m.home.name);
+    const aName = tn(m.away.name);
+
+    // قبل الماتش (٣٠ دقيقة) — للمفضلة بس
+    if (a.pre && isFav(m) && m.state === 'pre' && m.kickoff) {
       const mins = (new Date(m.kickoff).getTime() - now.getTime()) / 60000;
       if (mins > 15 && mins <= 40 && !state.notified[`pre:${m.id}`]) {
-        await sendMessage(
-          owner,
-          `⏰ <b>بعد ${Math.round(mins)} دقيقة</b>\n${h} × ${a}\n🏆 ${esc(m.league)} · ${fmtKickoff(m.kickoff)}`
-        );
+        await sendMessage(owner, `⏰ <b>بعد ${Math.round(mins)} دقيقة</b>\n${h} × ${aName}\n🏆 ${esc(m.league)} · ${fmtKickoff(m.kickoff)}`);
         state.notified[`pre:${m.id}`] = now.getTime();
         log.pre = (log.pre || 0) + 1;
       }
     }
 
+    // بداية الماتش
+    if (m.state === 'in' && m.kickoff && !state.notified[`ko:${m.id}`] && inKick(m)) {
+      const mins = (now.getTime() - new Date(m.kickoff).getTime()) / 60000;
+      if (mins <= 25) {
+        kickoffs.push(`${h} × ${aName} — ${esc(m.league)}`);
+        state.notified[`ko:${m.id}`] = now.getTime();
+      }
+    }
+
+    // نهاية الشوط الأول
+    if (inLive(m) && m.statusName === 'STATUS_HALFTIME' && !state.notified[`ht:${m.id}`]) {
+      halves.push(`${h} <b>${m.home.score} - ${m.away.score}</b> ${aName} (${esc(m.league)})`);
+      state.notified[`ht:${m.id}`] = now.getTime();
+    }
+
+    // أهداف / تغيّر النتيجة
     if (m.state === 'in') {
       const cur = `${m.home.score}:${m.away.score}`;
       const prev = state.scores[m.id];
-      if (prev && prev !== cur && state.alerts.goals) {
-        await sendMessage(owner, `⚽ <b>هدف!</b> ${esc(m.clock)}\n${h} <b>${m.home.score} - ${m.away.score}</b> ${a}\n🏆 ${esc(m.league)}`);
-        log.goals = (log.goals || 0) + 1;
+      if (prev && prev !== cur && inLive(m)) {
+        goals.push(`${esc(m.clock)} ${h} <b>${m.home.score} - ${m.away.score}</b> ${aName} (${esc(m.league)})`);
       }
       state.scores[m.id] = cur;
     }
 
-    if (m.state === 'post' && state.alerts.ft && !state.notified[`ft:${m.id}`]) {
-      let goals = [];
+    // النتيجة النهائية + الأهداف للمفضلة
+    if (m.state === 'post' && a.ft && isFav(m) && !state.notified[`ft:${m.id}`]) {
+      let scorers = [];
       try {
         const s = await fb.matchSummary(m.slug, m.id);
-        goals = s.events.filter((e) => /goal/i.test(e.type)).slice(0, 8);
+        scorers = s.events.filter((e) => /goal/i.test(e.type)).slice(0, 8);
       } catch {}
-      const g = goals.length ? '\n' + goals.map((x) => `⚽ ${esc(x.clock)} ${esc(x.text.slice(0, 110))}`).join('\n') : '';
-      await sendMessage(owner, `🏁 <b>خلصت</b>\n${h} <b>${m.home.score} - ${m.away.score}</b> ${a}\n🏆 ${esc(m.league)}${g}`);
+      const g = scorers.length ? '\n' + scorers.map((x) => `⚽ ${esc(x.clock)} ${esc(x.text.slice(0, 110))}`).join('\n') : '';
+      await sendMessage(owner, `🏁 <b>خلصت</b>\n${h} <b>${m.home.score} - ${m.away.score}</b> ${aName}\n🏆 ${esc(m.league)}${g}`);
       state.notified[`ft:${m.id}`] = now.getTime();
       delete state.scores[m.id];
       log.ft = (log.ft || 0) + 1;
     }
+  }
+
+  if (kickoffs.length === 1) {
+    await sendMessage(owner, `▶️ <b>بدأت</b> · ${kickoffs[0]}`);
+  } else if (kickoffs.length > 1) {
+    await sendMessage(owner, `▶️ <b>بدأت ${kickoffs.length} ماتشات</b>\n${kickoffs.map((k) => `• ${k}`).join('\n')}`);
+  }
+  log.kickoff = kickoffs.length;
+
+  if (goals.length === 1) {
+    await sendMessage(owner, `⚽ <b>هدف!</b>\n${goals[0]}`);
+  } else if (goals.length > 1) {
+    await sendMessage(owner, `⚽ <b>${goals.length} أهداف</b>\n${goals.map((g) => `• ${g}`).join('\n')}`);
+  }
+  log.goals = goals.length;
+
+  if (halves.length) {
+    await sendMessage(owner, `⏸ <b>نهاية الشوط الأول</b>\n${halves.map((x) => `• ${x}`).join('\n')}`);
+  }
+  log.halftime = halves.length;
+
+  // ٥) ملخص نتايج اليوم لكل الماتشات (رسالة واحدة في آخر اليوم)
+  const today = ymd(now);
+  const p = localParts(now);
+  const finished = matches.filter((m) => m.state === 'post');
+  const stillGoing = matches.some((m) => m.state === 'in' || m.state === 'pre');
+  const recapDue = finished.length > 0 && (!stillGoing || p.hour >= 23);
+  if (a.ft && recapDue && state.last_recap_day !== today) {
+    const rest = finished.filter((m) => !isFav(m));
+    if (rest.length) {
+      await sendMessage(owner, `📋 <b>نتايج اليوم</b>\n${grouped(rest)}\n\n<i>${rest.length} ماتش · توقيت القاهرة</i>`);
+      log.recap = rest.length;
+    }
+    state.last_recap_day = today;
   }
 }
 
@@ -113,15 +219,13 @@ async function weeklyDigest(state, owner, log, now) {
   const lines = [`🗓 <b>ملخص الأسبوع</b> · ${esc(favs.map((f) => f.ar).join('، '))}`, '', '<b>النتايج</b>'];
   lines.push(
     results.length
-      ? results
-          .map((m) => `✅ ${esc(clubAr(m.home.name))} <b>${m.home.score} - ${m.away.score}</b> ${esc(clubAr(m.away.name))}`)
-          .join('\n')
+      ? results.map((m) => `🏁 ${tn(m.home.name)} <b>${m.home.score} - ${m.away.score}</b> ${tn(m.away.name)}`).join('\n')
       : 'مفيش نتايج الأسبوع ده.'
   );
   lines.push('', '<b>الجاي</b>');
   lines.push(
     upcoming.length
-      ? upcoming.slice(0, 10).map((m) => `🕒 ${fmtKickoff(m.kickoff)} · ${esc(clubAr(m.home.name))} × ${esc(clubAr(m.away.name))}`).join('\n')
+      ? upcoming.slice(0, 10).map((m) => `🕒 ${fmtKickoff(m.kickoff)} · ${tn(m.home.name)} × ${tn(m.away.name)}`).join('\n')
       : 'مفيش ماتشات قريبة.'
   );
   await sendMessage(owner, lines.join('\n'));
@@ -150,6 +254,7 @@ export default async function handler(req, res) {
   }
 
   try {
+    if (job === 'morning' || job === 'all') await morning(state, owner, log, now);
     if (job === 'pick' || job === 'all') await dailyPick(state, owner, log, now);
     if (job === 'alerts' || job === 'all') await matchAlerts(state, owner, log, now);
     if (job === 'digest' || job === 'all') await weeklyDigest(state, owner, log, now);
@@ -158,8 +263,9 @@ export default async function handler(req, res) {
     for (const [k, v] of Object.entries(state.notified || {})) {
       if (typeof v === 'number' && v < cutoff) delete state.notified[k];
     }
-    if (JSON.stringify(state) !== before) await saveState(state);
-    res.status(200).json({ ok: true, job, changed: JSON.stringify(state) !== before, ...log });
+    const changed = JSON.stringify(state) !== before;
+    if (changed) await saveState(state);
+    res.status(200).json({ ok: true, job, changed, ...log });
   } catch (e) {
     console.error('tick failed', e);
     res.status(500).json({ ok: false, error: e.message });

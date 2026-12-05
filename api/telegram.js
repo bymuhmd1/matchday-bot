@@ -27,9 +27,18 @@ const HELP = `🤖 <b>Matchday &amp; Entertainment</b>
 /pick movie — فئة معينة (movie, series, anime, doc, video, music, book, game)
 
 <b>البوت</b>
-/alerts on|off — التنبيهات
+/alerts — حالة التنبيهات
+/alerts on|off — كل التنبيهات
+/alerts kickoff off|fav|big|all — مين يوصله «بدأت»
+/alerts live fav|all — تحديثات اللايف (هدف/شوط)
+/pause — يوقف تنبيهات اللايف بس
+/resume — يرجّعها
 /status — حالة البوت
 /lock — يقفل البوت تاني (محتاج الكود)
+
+<b>بيتبعت لوحده</b>
+٩ الصبح: ماتشات النهاردة + اقتراح ترفيهي
+قبل الماتش ٣٠ دقيقة، «بدأت»، أهداف ونهاية الشوط (للمفضلة)، النتيجة النهائية (للمفضلة)، وملخص نتايج اليوم في الآخر.
 
 الأوقات كلها بتوقيت القاهرة.`;
 
@@ -207,6 +216,21 @@ async function cmdDigest(state) {
   return cut(lines.join('\n'));
 }
 
+function alertsStatus(state) {
+  const a = state.alerts || {};
+  const sc = state.scope || {};
+  const t = { off: 'مقفول', fav: 'المفضلة بس', big: 'الدوريات الكبيرة + المفضلة', all: 'كل الماتشات' };
+  return [
+    '🔔 <b>التنبيهات</b>',
+    `• قبل الماتش ٣٠ دقيقة: ${a.pre ? '✅' : '❌'} (المفضلة)`,
+    `• «بدأت»: ${a.kickoff ? '✅' : '❌'} — ${t[sc.kickoff] || sc.kickoff}`,
+    `• هدف/نهاية شوط: ${a.goals ? '✅' : '❌'} — ${sc.live === 'all' ? 'كل الماتشات' : 'المفضلة بس'}${state.paused ? ' (موقوف مؤقتًا)' : ''}`,
+    `• نتيجة نهائية + ملخص اليوم: ${a.ft ? '✅' : '❌'}`,
+    '',
+    'للتغيير: <code>/alerts kickoff off|fav|big|all</code> · <code>/alerts live fav|all</code> · <code>/alerts off</code>',
+  ].join('\n');
+}
+
 function cmdStatus(state) {
   const a = state.alerts || {};
   return [
@@ -218,7 +242,9 @@ function cmdStatus(state) {
     `• كتالوج الترفيه: ${catalogSize()} عنوان`,
     `• المالك من: ${state.owner_since ? esc(new Date(state.owner_since).toISOString().slice(0, 10)) : '-'}`,
     `• الفرق المفضلة: ${state.favorites?.length ? esc(state.favorites.map((f) => f.ar).join('، ')) : 'مفيش'}`,
-    `• التنبيهات: قبل الماتش ${a.pre ? '✅' : '❌'} · أهداف ${a.goals ? '✅' : '❌'} · نتيجة نهائية ${a.ft ? '✅' : '❌'}`,
+    `• التنبيهات: قبل الماتش ${a.pre ? '✅' : '❌'} · بدأت ${a.kickoff ? '✅' : '❌'} · أهداف/شوط ${a.goals ? '✅' : '❌'} · نتيجة نهائية ${a.ft ? '✅' : '❌'}`,
+    `• نطاق «بدأت»: ${state.scope.kickoff} · نطاق اللايف: ${state.scope.live}`,
+    `• آخر قايمة صباحية: ${state.last_morning_day || '-'}`,
     `• آخر اقتراح يومي: ${state.last_pick_day || '-'}`,
     `• التوقيت: ${TZ}`,
   ].join('\n');
@@ -250,12 +276,40 @@ async function handleOwner(state, chatId, text) {
       return cmdStatus(state);
     case '/alerts': {
       const sub = (args[0] || '').toLowerCase();
+      const val = (args[1] || '').toLowerCase();
       if (sub === 'on' || sub === 'off') {
         const v = sub === 'on';
-        state.alerts = { pre: v, goals: v, ft: v };
-        return v ? '🔔 التنبيهات اتفعلت.' : '🔕 التنبيهات اتقفلت.';
+        state.alerts = { pre: v, goals: v, ft: v, kickoff: v };
+        return v ? '🔔 كل التنبيهات اتفعلت.' : '🔕 كل التنبيهات اتقفلت.';
       }
-      return `التنبيهات: قبل الماتش ${state.alerts.pre ? '✅' : '❌'} · أهداف ${state.alerts.goals ? '✅' : '❌'} · نتيجة نهائية ${state.alerts.ft ? '✅' : '❌'}\n<code>/alerts on</code> أو <code>/alerts off</code>`;
+      if (sub === 'kickoff') {
+        if (!['off', 'fav', 'big', 'all'].includes(val)) {
+          return 'اختار: <code>/alerts kickoff off</code> · <code>fav</code> · <code>big</code> · <code>all</code>';
+        }
+        state.scope.kickoff = val;
+        state.alerts.kickoff = val !== 'off';
+        const t = { off: 'مقفول', fav: 'فرقك المفضلة بس', big: 'الدوريات الكبيرة (إنجلترا/إسبانيا/أبطال أوروبا) + المفضلة', all: 'كل الماتشات' };
+        return `▶️ تنبيه «بدأت»: ${t[val]}`;
+      }
+      if (sub === 'live') {
+        if (!['fav', 'all'].includes(val)) return 'اختار: <code>/alerts live fav</code> أو <code>all</code>';
+        state.scope.live = val;
+        return val === 'fav' ? '🔴 تحديثات اللايف (هدف/شوط) لفرقك المفضلة بس.' : '🔴 تحديثات اللايف لكل الماتشات.';
+      }
+      return alertsStatus(state);
+    }
+    case '/pause': {
+      if (!state.paused) state.paused = { goals: state.alerts.goals, kickoff: state.alerts.kickoff };
+      state.alerts.goals = false;
+      state.alerts.kickoff = false;
+      return '⏸ وقفت تنبيهات اللايف (بدأت / هدف / نهاية شوط). النتيجة النهائية وملخص اليوم لسه شغالين.\n<code>/resume</code> يرجّعهم.';
+    }
+    case '/resume': {
+      const prev = state.paused || { goals: true, kickoff: true };
+      state.alerts.goals = prev.goals !== false;
+      state.alerts.kickoff = prev.kickoff !== false;
+      state.paused = null;
+      return '▶️ رجعت تنبيهات اللايف.';
     }
     case '/lock':
     case '/logout':
