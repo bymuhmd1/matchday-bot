@@ -1,0 +1,32 @@
+name: tick
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: tick
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: call /api/tick
+        env:
+          TICK_SECRET: ${{ secrets.TICK_SECRET }}
+          TICK_URL: ${{ vars.TICK_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TICK_SECRET:-}" ] || [ -z "${TICK_URL:-}" ]; then
+            echo "TICK_SECRET or TICK_URL missing"; exit 1
+          fi
+          code=$(curl -sS -m 90 -o /tmp/out.json -w '%{http_code}' \
+            -H "x-tick-secret: ${TICK_SECRET}" \
+            "${TICK_URL}/api/tick")
+          echo "HTTP ${code}"
+          cat /tmp/out.json
+          echo
+          [ "${code}" = "200" ]

@@ -1,0 +1,12 @@
+{
+  "name": "matchday-bot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Telegram bot: football fixtures/results/standings + a daily entertainment pick. Arabic, single-owner lock.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "smoke": "node scripts/smoke.mjs",
+    "build:catalog": "node scripts/build-catalog.mjs"
+  }
+}
