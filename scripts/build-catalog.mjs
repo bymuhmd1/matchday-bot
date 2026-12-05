@@ -81,6 +81,7 @@ for (const item of SOURCE) {
     link: url,
     source: url ? (item.link ? 'channel/site' : 'wikipedia') : null,
     enTitle: used,
+    ...(item.comedy ? { comedy: true } : {}),
     watch: `https://www.justwatch.com/eg/search?q=${encodeURIComponent(item.en)}`,
   });
   console.log(`${url ? 'OK  ' : 'MISS'} ${item.cat.padEnd(6)} ${item.ar.padEnd(34)} ${url || '(none)'}`);
