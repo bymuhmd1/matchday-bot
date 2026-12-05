@@ -23,7 +23,7 @@ const HELP = `🤖 <b>Matchday &amp; Entertainment</b>
 /digest — ملخص الأسبوع
 
 <b>الترفيه</b>
-/pick — اقتراح النهاردة
+/pick — اقتراح ترفيهي دلوقتي (كوميدي الأول)
 /pick movie — فئة معينة (movie, series, anime, doc, video, music, book, game)
 
 <b>البوت</b>
@@ -38,6 +38,7 @@ const HELP = `🤖 <b>Matchday &amp; Entertainment</b>
 
 <b>بيتبعت لوحده</b>
 ٩ الصبح: ماتشات النهاردة + اقتراح ترفيهي
+٣ العصر و٩ بالليل: اقتراحين كمان — كوميدي الأول، ومن غير تكرار
 قبل الماتش ٣٠ دقيقة، «بدأت»، أهداف ونهاية الشوط (للمفضلة)، النتيجة النهائية (للمفضلة)، وملخص نتايج اليوم في الآخر.
 
 الأوقات كلها بتوقيت القاهرة.`;
@@ -188,7 +189,7 @@ function cmdPick(arg) {
   if (arg && !cat) {
     return `مش عارف الفئة دي. المتاح: ${CATEGORIES.map((c) => `${c.key} (${c.ar})`).join(' · ')}`;
   }
-  const item = pickFor(ymd(), cat);
+  const item = pickFor(ymd(), { slot: 'cmd', categoryKey: cat });
   if (!item) return 'مفيش اقتراح متاح دلوقتي.';
   return `🎁 <b>اقتراح النهاردة</b>\n\n${formatPick(item)}`;
 }
