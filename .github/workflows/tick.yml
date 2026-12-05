@@ -2,8 +2,12 @@ name: tick
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '*/5 * * * *'
+    - cron: '0 4 * * *'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 concurrency:
   group: tick
@@ -30,3 +34,20 @@ jobs:
           cat /tmp/out.json
           echo
           [ "${code}" = "200" ]
+
+  # GitHub disables scheduled workflows in a repo that looks inactive, so leave a
+  # small daily commit behind. The bot's state lives in a separate private repo.
+  heartbeat:
+    if: github.event.schedule == '0 4 * * *' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: touch heartbeat
+        run: |
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .github/heartbeat.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/heartbeat.txt
+          git commit -m "heartbeat" || echo "nothing to commit"
+          git push
