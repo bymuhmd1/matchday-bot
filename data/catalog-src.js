@@ -72,4 +72,25 @@ export const SOURCE = [
   { cat: 'game', ar: 'ريد ديد ريدمبشن ٢', en: 'Red Dead Redemption 2', year: 2018, q: 'Red Dead Redemption 2', qe: 'Red Dead Redemption 2', blurb: 'غرب أمريكي وتفاصيل مجنونة، بطيئة بس بتدخل جوها.' },
   { cat: 'game', ar: 'ستاردو فالي', en: 'Stardew Valley', year: 2016, q: 'Stardew Valley', qe: 'Stardew Valley', blurb: 'مزرعة وهدوء، أحسن لعبة تنسى بيها الدنيا ساعة.' },
   { cat: 'game', ar: 'إت تيكس تو', en: 'It Takes Two', year: 2021, q: 'It Takes Two (video game)', qe: 'It Takes Two (video game)', blurb: 'لعبة لازم تلعبها مع حد تاني، إجبارية coop وممتعة.' },
+  // ---------- كوميدي (أولوية الاقتراح اليومي) ----------
+  { cat: 'movie', comedy: true, ar: 'فندق بودابست الكبير', en: 'The Grand Budapest Hotel', year: 2014, q: 'فندق بودابست الكبير', qe: 'The Grand Budapest Hotel', blurb: 'كونسيرج ومهاجر شاب في فندق جبلي، كوميديا سوداء بإخراج وسيم visuals.' },
+  { cat: 'movie', comedy: true, ar: 'سوبرباد', en: 'Superbad', year: 2007, q: 'سوبرباد', qe: 'Superbad', blurb: 'تلاتة صحاب بيحاولوا يشتروا خمور لحفلة، كوميديا مراهقين كلاسيك.' },
+  { cat: 'movie', comedy: true, ar: 'يوم الغرير', en: 'Groundhog Day', year: 1993, q: 'يوم الغرير', qe: 'Groundhog Day', blurb: 'راجل عايش نفس اليوم كل مرة، كوميديا بتبقى فلسفة في النص.' },
+  { cat: 'movie', comedy: true, ar: 'عرض ترومان', en: 'The Truman Show', year: 1998, q: 'عرض ترومان', qe: 'The Truman Show', blurb: 'راجل حياته كلها برنامج تلفزيون ومش عارف، ذكي وخفيف.' },
+  { cat: 'movie', comedy: true, ar: 'ديدبول', en: 'Deadpool', year: 2016, q: 'ديدبول (فيلم)', qe: 'Deadpool (film)', blurb: 'بطل خارق بيكسر الحيطة الرابعة ويشتّم في كل حاجة، كوميدي وقليل الأدب.' },
+  { cat: 'movie', comedy: true, ar: 'الكيت كات', en: 'Kit Kat', year: 1991, q: 'الكيت كات (فيلم)', qe: 'Kit Kat (film)', blurb: 'فيلم مصري عن حارة وشلل، ضحك ووجع في نفس الوقت.' },
+
+  { cat: 'series', comedy: true, ar: 'المكتب', en: 'The Office', year: 2005, q: 'المكتب (مسلسل أمريكي)', qe: 'The Office (American TV series)', blurb: 'مكان شغل ممل ومدير أسوأ، أحسن كوميديا تصويرية اتعملت.' },
+  { cat: 'series', comedy: true, ar: 'بروكلين ناين-ناين', en: 'Brooklyn Nine-Nine', year: 2013, q: 'بروكلين ناين-ناين', qe: 'Brooklyn Nine-Nine', blurb: 'قسم شرطة كله شخصيات غريبة، حلقات قصيرة وتضحك من غير تفكير.' },
+  { cat: 'series', comedy: true, ar: 'فريندز', en: 'Friends', year: 1994, q: 'فريندز', qe: 'Friends', blurb: 'ستة أصحاب في نيويورك، الكوميديا اللي كل مسلسل بعده اتأثر بيها.' },
+  { cat: 'series', comedy: true, ar: 'فليباج', en: 'Fleabag', year: 2016, q: 'فليباج', qe: 'Fleabag', blurb: 'بنت بتحكي للكاميرا عن حياتها الفوضوية، ١٢ حلقة بس ومحفوظة.' },
+  { cat: 'series', comedy: true, ar: 'تيد لاسو', en: 'Ted Lasso', year: 2020, q: 'تيد لاسو', qe: 'Ted Lasso', blurb: 'مدرب أمريكي بيدرب فريق إنجليزي وهو مش فاهم كورة، دافي ومضحك.' },
+
+  { cat: 'video', comedy: true, ar: 'كي آند بيل', en: 'Key & Peele', year: 2012, link: 'https://www.youtube.com/@KeyAndPeele', q: 'كي وبيل', qe: 'Key & Peele', blurb: 'سكتشات قصيرة، أحسن حاجة تتفرج عليها في ربع ساعة فاضي.' },
+  { cat: 'video', comedy: true, ar: 'دروب أوت', en: 'Dropout', year: 2018, link: 'https://www.youtube.com/@dropout', q: 'دروب أوت', qe: 'Dropout (company)', blurb: 'قناة سكتشات وإمبريف، أذكى كوميديا على يوتيوب دلوقتي.' },
+  { cat: 'video', comedy: true, ar: 'ساترداي نايت لايف', en: 'Saturday Night Live', year: 1975, link: 'https://www.youtube.com/@SaturdayNightLive', q: 'ساترداي نايت لايف', qe: 'Saturday Night Live', blurb: 'أرشيف سكتشات ٥٠ سنة، كل حاجة تقريبًا موجودة على القناة.' },
+
+  { cat: 'anime', comedy: true, ar: 'جينتاما', en: 'Gintama', year: 2006, q: 'جينتاما', qe: 'Gintama', blurb: 'ساموراي في طوكيو بعد الغزو، كوميديا عبثية وأحيانًا جد.' },
+  { cat: 'anime', comedy: true, ar: 'سباي إكس فاميلي', en: 'Spy x Family', year: 2022, q: 'سباي إكس فاميلي', qe: 'Spy x Family', blurb: 'جاسوس وعيلة مزيفة، كوميديا خفيفة ومناسبة لأي وقت.' },
+  { cat: 'anime', comedy: true, ar: 'كاغويا-ساما: الحب حرب', en: 'Kaguya-sama: Love Is War', year: 2019, q: 'كاغويا-ساما', qe: 'Kaguya-sama: Love Is War', blurb: 'اتنين معجبين ببعض ومحدش عايز يعترف، حرب ذكاء كوميدية.' },
 ];
