@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-import { sendMessage, esc } from '../lib/tg.js';
+import { sendMessage, sendPhoto, esc } from '../lib/tg.js';
 import { getState, saveState } from '../lib/store.js';
 import * as fb from '../lib/football.js';
 import { clubAr } from '../data/clubs.js';
@@ -7,6 +7,12 @@ import { pickFor, formatPick } from '../lib/entertainment.js';
 import { ymd, ymdCompact, localParts, weekKey, fmtKickoff, fmtTime } from '../lib/time.js';
 
 const BIG = ['eng.1', 'esp.1', 'uefa.champions'];
+
+const PICK_SLOTS = [
+  { key: 'morning', h: 9, ar: 'الصبح' },
+  { key: 'afternoon', h: 15, ar: 'بعد الضهر' },
+  { key: 'night', h: 21, ar: 'بالليل' },
+];
 
 const norm = (s) =>
   String(s || '')
@@ -73,12 +79,42 @@ async function morning(state, owner, log, now) {
 async function dailyPick(state, owner, log, now) {
   const p = localParts(now);
   const today = ymd(now);
-  if (p.hour < 9 || state.last_pick_day === today) return;
-  const item = pickFor(today);
+  state.pick_slots = state.pick_slots || {};
+  let done = Array.isArray(state.pick_slots[today]) ? state.pick_slots[today] : [];
+  // ترحيل: قبل التحديث كان فيه اقتراح واحد بس في اليوم
+  if (!done.length && state.last_pick_day === today) done = ['morning'];
+
+  const due = PICK_SLOTS.filter((s) => p.hour >= s.h && !done.includes(s.key));
+  if (!due.length) {
+    state.pick_slots = { [today]: done };
+    return;
+  }
+
+  const slot = due[due.length - 1]; // أحدث ميعاد مستحق، مش كله ورا بعض
+  const used = Array.isArray(state.pick_used) ? state.pick_used : [];
+  const avoidCats = Array.isArray(state.pick_recent_cats) ? state.pick_recent_cats : [];
+  const item = pickFor(today, { slot: slot.key, used, avoidCats });
   if (!item) return;
-  await sendMessage(owner, `🎁 <b>اقتراح النهاردة</b>\n\n${formatPick(item)}`);
+
+  await sendMessage(owner, `🎁 <b>اقتراح ${slot.ar}</b>\n\n${formatPick(item)}`);
+
+  const marked = [...done, ...due.map((s) => s.key)];
+  state.pick_slots = { [today]: [...new Set(marked)] };
   state.last_pick_day = today;
-  log.pick = item.id;
+  state.pick_used = [...used, item.id].slice(-40);
+  state.pick_recent_cats = [...avoidCats, item.cat].slice(-4);
+  log.pick = `${slot.key}:${item.id}`;
+}
+
+// شعار الفريق من ESPN CDN كصورة مع الكابشن، ولو الصورة فشلت بنبعت نص عادي
+async function sendWithLogo(owner, logo, caption) {
+  if (!logo) return false;
+  try {
+    await sendPhoto(owner, logo, caption);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // 2-4) تنبيهات الماتشات (مجمّعة عشان الضجيج يقل)
@@ -128,7 +164,7 @@ async function matchAlerts(state, owner, log, now) {
     if (m.state === 'in' && m.kickoff && !state.notified[`ko:${m.id}`] && inKick(m)) {
       const mins = (now.getTime() - new Date(m.kickoff).getTime()) / 60000;
       if (mins <= 25) {
-        kickoffs.push(`${h} × ${aName} — ${esc(m.league)}`);
+        kickoffs.push({ text: `${h} × ${aName} — ${esc(m.league)}`, logo: m.home.logo || m.away.logo || '' });
         state.notified[`ko:${m.id}`] = now.getTime();
       }
     }
@@ -154,10 +190,11 @@ async function matchAlerts(state, owner, log, now) {
       let scorers = [];
       try {
         const s = await fb.matchSummary(m.slug, m.id);
-        scorers = s.events.filter((e) => /goal/i.test(e.type)).slice(0, 8);
+        scorers = s.events.filter((e) => /goal/i.test(e.type)).slice(0, 5);
       } catch {}
-      const g = scorers.length ? '\n' + scorers.map((x) => `⚽ ${esc(x.clock)} ${esc(x.text.slice(0, 110))}`).join('\n') : '';
-      await sendMessage(owner, `🏁 <b>خلصت</b>\n${h} <b>${m.home.score} - ${m.away.score}</b> ${aName}\n🏆 ${esc(m.league)}${g}`);
+      const g = scorers.length ? '\n' + scorers.map((x) => `⚽ ${esc(x.clock)} ${esc(x.text.slice(0, 90))}`).join('\n') : '';
+      const caption = `🏁 <b>خلصت</b>\n${h} <b>${m.home.score} - ${m.away.score}</b> ${aName}\n🏆 ${esc(m.league)}${g}`;
+      if (!(await sendWithLogo(owner, m.home.logo || m.away.logo || '', caption))) await sendMessage(owner, caption);
       state.notified[`ft:${m.id}`] = now.getTime();
       delete state.scores[m.id];
       log.ft = (log.ft || 0) + 1;
@@ -165,9 +202,11 @@ async function matchAlerts(state, owner, log, now) {
   }
 
   if (kickoffs.length === 1) {
-    await sendMessage(owner, `▶️ <b>بدأت</b> · ${kickoffs[0]}`);
+    const k = kickoffs[0];
+    const caption = `▶️ <b>بدأت</b>\n${k.text}`;
+    if (!(await sendWithLogo(owner, k.logo, caption))) await sendMessage(owner, caption);
   } else if (kickoffs.length > 1) {
-    await sendMessage(owner, `▶️ <b>بدأت ${kickoffs.length} ماتشات</b>\n${kickoffs.map((k) => `• ${k}`).join('\n')}`);
+    await sendMessage(owner, `▶️ <b>بدأت ${kickoffs.length} ماتشات</b>\n${kickoffs.map((k) => `• ${k.text}`).join('\n')}`);
   }
   log.kickoff = kickoffs.length;
 
