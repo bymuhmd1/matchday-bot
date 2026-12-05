@@ -142,6 +142,7 @@ export default async function handler(req, res) {
   const now = new Date();
   const log = {};
   const state = await getState();
+  const before = JSON.stringify(state);
   const owner = state.owner_chat_id;
   if (!owner) {
     res.status(200).json({ ok: true, skipped: 'no-owner' });
@@ -157,8 +158,8 @@ export default async function handler(req, res) {
     for (const [k, v] of Object.entries(state.notified || {})) {
       if (typeof v === 'number' && v < cutoff) delete state.notified[k];
     }
-    await saveState(state);
-    res.status(200).json({ ok: true, job, ...log });
+    if (JSON.stringify(state) !== before) await saveState(state);
+    res.status(200).json({ ok: true, job, changed: JSON.stringify(state) !== before, ...log });
   } catch (e) {
     console.error('tick failed', e);
     res.status(500).json({ ok: false, error: e.message });
