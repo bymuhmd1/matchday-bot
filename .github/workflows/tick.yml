@@ -17,7 +17,7 @@ jobs:
       - name: call /api/tick
         env:
           TICK_SECRET: ${{ secrets.TICK_SECRET }}
-          TICK_URL: ${{ vars.TICK_URL }}
+          TICK_URL: https://matchday-bot-iota.vercel.app
         run: |
           set -euo pipefail
           if [ -z "${TICK_SECRET:-}" ] || [ -z "${TICK_URL:-}" ]; then
